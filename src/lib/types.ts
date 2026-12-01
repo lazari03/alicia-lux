@@ -9,6 +9,8 @@ export type Product = {
   subtitle_en: string | null
   description_en: string | null
   features_en: string[]
+  specs: string[]
+  specs_en: string[]
   price_ore: number
   compare_at_ore: number | null
   images: string[]
@@ -67,3 +69,22 @@ export type StoreSettings = {
 
 export const productTitle = (p: Pick<Product, "name" | "subtitle">) =>
   p.subtitle ? `${p.name} — ${p.subtitle}` : p.name
+
+export type SpecGroup = { title: string | null; rows: { label: string | null; value: string }[] }
+
+/** Parses spec lines: "# Section" starts a group, "Label: Value" is a row. */
+export function parseSpecs(lines: string[]): SpecGroup[] {
+  const groups: SpecGroup[] = []
+  for (const raw of lines) {
+    const line = raw.trim()
+    if (!line) continue
+    if (line.startsWith("#")) {
+      groups.push({ title: line.replace(/^#+\s*/, ""), rows: [] })
+      continue
+    }
+    if (!groups.length) groups.push({ title: null, rows: [] })
+    const i = line.indexOf(": ")
+    groups[groups.length - 1].rows.push(i > 0 ? { label: line.slice(0, i), value: line.slice(i + 2) } : { label: null, value: line })
+  }
+  return groups.filter((g) => g.rows.length)
+}

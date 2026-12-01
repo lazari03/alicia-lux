@@ -130,7 +130,8 @@
     "returnsLink": "returer",
     "securePayment": "Säker betalning med Stripe",
     "alsoLove": "Du kanske också gillar",
-    "breadcrumbLabel": "Brödsmulor"
+    "breadcrumbLabel": "Brödsmulor",
+    "specsTitle": "Specifikationer"
   },
   "quantity": {
     "label": "Antal för {name}",
@@ -441,6 +442,8 @@
         "description": "Beskrivning",
         "features": "Höjdpunkter",
         "featuresHint": "En per rad",
+        "specs": "Specifikationer",
+        "specsHint": "En per rad. ”# Mått” startar en sektion, ”Spegel: 31 × 21 cm” är en rad.",
         "images": "Bilder",
         "imagesHint": "Första bilden är huvudbilden",
         "main": "Huvud",

@@ -81,6 +81,9 @@ export function ProductForm({ product }: { product?: Product }) {
           <F err={err} name="features" label={tf("features")} hint={tf("featuresHint")}>
             <textarea name="features" defaultValue={product?.features.join("\n")} rows={4} className={cn(input, "h-auto py-2.5", border("features"))} />
           </F>
+          <F err={err} name="specs" label={tf("specs")} hint={tf("specsHint")}>
+            <textarea name="specs" defaultValue={product?.specs?.join("\n")} rows={8} className={cn(input, "h-auto py-2.5 font-mono text-[13px]", border("specs"))} />
+          </F>
         </Card>
 
         <Card className="grid gap-4">
@@ -97,6 +100,9 @@ export function ProductForm({ product }: { product?: Product }) {
           </F>
           <F err={err} name="featuresEn" label={tf("features")} hint={tf("featuresHint")}>
             <textarea name="featuresEn" defaultValue={product?.features_en?.join("\n") ?? ""} rows={4} className={cn(input, "h-auto py-2.5", border("featuresEn"))} />
+          </F>
+          <F err={err} name="specsEn" label={tf("specs")} hint={tf("specsHint")}>
+            <textarea name="specsEn" defaultValue={product?.specs_en?.join("\n") ?? ""} rows={8} className={cn(input, "h-auto py-2.5 font-mono text-[13px]", border("specsEn"))} />
           </F>
         </Card>
 

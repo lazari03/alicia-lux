@@ -130,7 +130,8 @@
     "returnsLink": "returns",
     "securePayment": "Secure payment with Stripe",
     "alsoLove": "You may also love",
-    "breadcrumbLabel": "Breadcrumb"
+    "breadcrumbLabel": "Breadcrumb",
+    "specsTitle": "Specifications"
   },
   "quantity": {
     "label": "Quantity for {name}",
@@ -441,6 +442,8 @@
         "description": "Description",
         "features": "Highlights",
         "featuresHint": "One per line",
+        "specs": "Specifications",
+        "specsHint": "One per line. “# Dimensions” starts a section, “Mirror: 31 × 21 cm” is a row.",
         "images": "Images",
         "imagesHint": "First image is the main photo",
         "main": "Main",

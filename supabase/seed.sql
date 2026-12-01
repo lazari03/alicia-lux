@@ -66,3 +66,7 @@ on conflict (slug) do update set
   swatch      = excluded.swatch;
 
 update public.store_settings set shipping_fee_ore = :shipping_ore where id;
+
+-- Specifications are filled by the migration (only where empty); re-run it now
+-- that the products exist.
+\ir migrations/0005_product_specs.sql

@@ -13,6 +13,7 @@ export function localize(p: Product, locale: Locale | string): Product {
     subtitle: p.subtitle_en || p.subtitle,
     description: p.description_en || p.description,
     features: p.features_en?.length ? p.features_en : p.features,
+    specs: p.specs_en?.length ? p.specs_en : p.specs,
   }
 }
 

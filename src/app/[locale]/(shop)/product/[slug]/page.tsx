@@ -10,7 +10,7 @@ import { ProductGallery } from "@/components/shop/product-gallery"
 import { Reveal } from "@/components/ui/reveal"
 import { getProduct, getSettings, listProducts } from "@/lib/catalog"
 import { formatPrice } from "@/lib/money"
-import { productTitle } from "@/lib/types"
+import { parseSpecs, productTitle } from "@/lib/types"
 import { cn, siteUrl } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
@@ -40,6 +40,7 @@ export default async function ProductPage({ params }: Props) {
 
   const siblings = all.filter((p) => p.name === product.name)
   const others = all.filter((p) => p.id !== product.id).slice(0, 3)
+  const specs = parseSpecs(product.specs ?? [])
   const onSale = product.compare_at_ore && product.compare_at_ore > product.price_ore
 
   const jsonLd = {
@@ -126,6 +127,27 @@ export default async function ProductPage({ params }: Props) {
             </ul>
           </div>
         </div>
+
+        {specs.length > 0 && (
+          <section aria-labelledby="specs-title" className="mt-[clamp(48px,7vw,88px)] border-t border-line pt-[clamp(32px,4vw,48px)]">
+            <h2 id="specs-title" className="display mb-8 text-[clamp(30px,3.4vw,44px)]">{t("specsTitle")}</h2>
+            <div className="grid gap-x-16 gap-y-10 md:grid-cols-2">
+              {specs.map((g, gi) => (
+                <div key={gi}>
+                  {g.title && <h3 className="eyebrow mb-3">{g.title}</h3>}
+                  <dl className="divide-y divide-line border-y border-line text-[14px]">
+                    {g.rows.map((r, ri) => (
+                      <div key={ri} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-6">
+                        {r.label && <dt className="text-muted">{r.label}</dt>}
+                        <dd className={cn(!r.label && "sm:col-span-2")}>{r.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       {others.length > 0 && (
