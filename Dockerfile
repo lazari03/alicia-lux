@@ -16,6 +16,12 @@ ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
 ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 ARG NEXT_PUBLIC_SUPPORT_EMAIL
+# Refuse to build a broken shop: these are baked in at build time and come from
+# .env.production, which ./deploy/deploy.sh (make deploy) loads. A bare
+# "docker compose build" without it would ship a site that can't reach Supabase.
+RUN for v in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY; do \
+      eval "val=\$$v"; [ -n "$val" ] || { echo "✗ $v is empty — deploy with: make deploy" >&2; exit 1; }; \
+    done
 RUN npm run build
 
 FROM base AS run

@@ -2,18 +2,22 @@ import "server-only"
 import { cache } from "react"
 import { publicClient } from "./supabase/public"
 import type { Locale } from "@/i18n/routing"
+import { defaultSpecs } from "./default-specs"
 import type { Product, StoreSettings } from "./types"
 
 /** Swaps in English copy on /en, falling back to Swedish when a field is empty. */
 export function localize(p: Product, locale: Locale | string): Product {
-  if (locale !== "en") return p
+  const fallback = defaultSpecs(p.slug)
+  const specs = p.specs?.length ? p.specs : fallback?.sv ?? []
+  const specsEn = p.specs_en?.length ? p.specs_en : p.specs?.length ? [] : fallback?.en ?? []
+  if (locale !== "en") return { ...p, specs }
   return {
     ...p,
     name: p.name_en || p.name,
     subtitle: p.subtitle_en || p.subtitle,
     description: p.description_en || p.description,
     features: p.features_en?.length ? p.features_en : p.features,
-    specs: p.specs_en?.length ? p.specs_en : p.specs,
+    specs: specsEn.length ? specsEn : specs,
   }
 }
 

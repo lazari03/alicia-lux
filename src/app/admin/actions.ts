@@ -107,9 +107,17 @@ export async function saveProduct(_: ActionState, form: FormData): Promise<Actio
   }
 
   const db = serviceClient()
-  const { data, error } = p.id
-    ? await db.from("products").update(row).eq("id", p.id).select("id").single()
-    : await db.from("products").insert(row).select("id").single()
+  const write = (r: Partial<typeof row>) =>
+    p.id ? db.from("products").update(r).eq("id", p.id).select("id").single() : db.from("products").insert(r).select("id").single()
+  let { data, error } = await write(row)
+  // Database not migrated yet (no specs columns): save everything else.
+  if (error && /specs/.test(error.message) && (error.code === "PGRST204" || error.code === "42703")) {
+    console.warn("saveProduct: specs columns missing — run `make migrate`")
+    const rest: Partial<typeof row> = { ...row }
+    delete rest.specs
+    delete rest.specs_en
+    ;({ data, error } = await write(rest))
+  }
 
   if (error) {
     if (error.code === "23505") return { error: "slugTaken", fieldErrors: { slug: "slugTaken" } }
@@ -117,7 +125,7 @@ export async function saveProduct(_: ActionState, form: FormData): Promise<Actio
   }
   refreshStorefront()
   revalidatePath("/admin/products")
-  if (!p.id) redirect(`/admin/products/${data.id}?created=1`)
+  if (!p.id && data) redirect(`/admin/products/${data.id}?created=1`)
   return { ok: true }
 }
 
