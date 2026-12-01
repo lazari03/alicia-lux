@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server"
 import { notFound } from "next/navigation"
 import { Fragment } from "react"
 import { Link } from "@/i18n/navigation"
+import { supportEmail } from "@/lib/utils"
 
 const slugs = ["terms", "privacy", "returns"] as const
 type Slug = (typeof slugs)[number]
@@ -51,7 +52,7 @@ export default async function PolicyPage({ params }: Props) {
   const t = await getTranslations("policies")
   const sections = t.raw(slug) as Section[]
 
-  const email = process.env.NEXT_PUBLIC_SUPPORT_EMAIL
+  const email = supportEmail()
   const seller = process.env.STORE_LEGAL_NAME
   const orgNo = process.env.STORE_ORGANISATION_NUMBER
   const address = process.env.STORE_BUSINESS_ADDRESS

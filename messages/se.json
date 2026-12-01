@@ -33,7 +33,8 @@
     "shipping": "Leverans inom Sverige",
     "deliveryReturns": "Leverans & returer",
     "terms": "Villkor",
-    "privacy": "Integritet"
+    "privacy": "Integritet",
+    "contact": "Kontakt"
   },
   "footer": {
     "tagline": "Ett vackert hem för allt du håller kärt.",
@@ -46,7 +47,8 @@
     "privacy": "Integritetspolicy",
     "small": "Leverans inom Sverige · Priser i SEK inkl. moms",
     "secured": "Betalningar skyddas av Stripe",
-    "backToTop": "Till toppen"
+    "backToTop": "Till toppen",
+    "contactUs": "Kontakta oss"
   },
   "home": {
     "heroEyebrow": "Signature Collection",
@@ -318,6 +320,30 @@
         ]
       }
     ]
+  },
+  "contact": {
+    "eyebrow": "Kundservice",
+    "title": "Kontakta oss",
+    "intro": "Frågor om en beställning, leverans eller våra organizers? Skicka ett meddelande så återkommer vi.",
+    "responseTime": "Vi svarar vanligtvis inom 1–2 arbetsdagar.",
+    "name": "Namn",
+    "email": "E-post",
+    "orderNumber": "Ordernummer (valfritt)",
+    "message": "Meddelande",
+    "send": "Skicka meddelande",
+    "sending": "Skickar…",
+    "privacy": "Vi använder bara dina uppgifter för att svara på ditt meddelande.",
+    "sentTitle": "Tack",
+    "sentText": "Ditt meddelande har skickats. Vi svarar till din e-post så snart vi kan.",
+    "errors": {
+      "required": "Obligatoriskt",
+      "email": "Ange en giltig e-postadress",
+      "tooShort": "Skriv gärna lite mer",
+      "tooLong": "För långt",
+      "rateLimited": "För många meddelanden. Försök igen om några minuter.",
+      "unavailable": "Formuläret är inte tillgängligt just nu. Mejla oss på <mail>{email}</mail>.",
+      "failed": "Meddelandet kunde inte skickas. Försök igen eller mejla oss på <mail>{email}</mail>."
+    }
   },
   "admin": {
     "title": "Admin",

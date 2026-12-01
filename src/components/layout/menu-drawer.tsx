@@ -19,6 +19,7 @@ const primary = [
 ]
 
 const secondary = [
+  { label: "menu.contact", href: "/contact" },
   { label: "menu.deliveryReturns", href: "/policies/returns" },
   { label: "menu.terms", href: "/policies/terms" },
   { label: "menu.privacy", href: "/policies/privacy" },

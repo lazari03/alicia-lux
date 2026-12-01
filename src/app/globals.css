@@ -91,6 +91,8 @@
   }
   .field input:focus + span, .field input:not(:placeholder-shown) + span { transform: translateY(-10px) scale(0.78); }
   .field input:user-invalid { @apply border-danger; }
+  .field textarea { @apply h-auto min-h-44 resize-y pt-7 leading-relaxed; }
+  .field textarea:focus + span, .field textarea:not(:placeholder-shown) + span { transform: translateY(-10px) scale(0.78); }
 
   .skeleton {
     @apply animate-shimmer rounded-[4px];

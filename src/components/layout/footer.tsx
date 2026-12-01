@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server"
 import { Link } from "@/i18n/navigation"
 import { LanguageSwitcher } from "@/components/ui/language-switcher"
 import { ArrowUp, Lock } from "lucide-react"
+import { supportEmail } from "@/lib/utils"
 
 const columns = [
   {
@@ -17,6 +18,7 @@ const columns = [
   {
     title: "footer.customerCare",
     links: [
+      { label: "footer.contactUs", href: "/contact" },
       { label: "footer.deliveryReturns", href: "/policies/returns" },
       { label: "footer.terms", href: "/policies/terms" },
       { label: "footer.privacy", href: "/policies/privacy" },
@@ -26,7 +28,7 @@ const columns = [
 
 export async function Footer() {
   const t = await getTranslations()
-  const email = process.env.NEXT_PUBLIC_SUPPORT_EMAIL
+  const email = supportEmail()
 
   return (
     <footer className="bg-night pb-[env(safe-area-inset-bottom)] text-[#f3ebe1]">
