@@ -1,4 +1,5 @@
 import "server-only"
+import { unstable_cache } from "next/cache"
 import { cache } from "react"
 import { publicClient } from "./supabase/public"
 import type { Locale } from "@/i18n/routing"
@@ -23,25 +24,38 @@ export function localize(p: Product, locale: Locale | string): Product {
 
 export type SortKey = "featured" | "price-asc" | "price-desc" | "newest"
 
+// Cache only anonymous, active rows. Both storefront languages share each sort.
+const readProducts = unstable_cache(
+  async (sort: SortKey): Promise<Product[]> => {
+    const order: Record<SortKey, [string, boolean]> = {
+      featured: ["sort_order", true],
+      "price-asc": ["price_ore", true],
+      "price-desc": ["price_ore", false],
+      newest: ["created_at", false],
+    }
+    const [column, ascending] = order[sort] ?? order.featured
+    const { data, error } = await publicClient()
+      .from("products")
+      .select("*")
+      .eq("active", true)
+      .order(column, { ascending })
+      .order("sort_order", { ascending: true })
+    // Reject failures so a transient outage cannot cache an empty storefront.
+    if (error) throw error
+    return data as Product[]
+  },
+  ["public-products-v1"],
+  { revalidate: 300, tags: ["public-products"] },
+)
+
 export const listProducts = cache(async (sort: SortKey = "featured", locale: string = "sv"): Promise<Product[]> => {
-  const order: Record<SortKey, [string, boolean]> = {
-    featured: ["sort_order", true],
-    "price-asc": ["price_ore", true],
-    "price-desc": ["price_ore", false],
-    newest: ["created_at", false],
-  }
-  const [column, ascending] = order[sort] ?? order.featured
-  const { data, error } = await publicClient()
-    .from("products")
-    .select("*")
-    .eq("active", true)
-    .order(column, { ascending })
-    .order("sort_order", { ascending: true })
-  if (error) {
-    console.error("listProducts", error.message)
+  try {
+    const products = await readProducts(sort)
+    return products.map((p) => localize(p, locale))
+  } catch (error) {
+    console.error("listProducts", error)
     return []
   }
-  return (data as Product[]).map((p) => localize(p, locale))
 })
 
 export const getProduct = cache(async (slug: string, locale: string = "sv"): Promise<Product | null> => {
