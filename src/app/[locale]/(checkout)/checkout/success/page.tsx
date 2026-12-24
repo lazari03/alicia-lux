@@ -39,14 +39,15 @@ export default async function SuccessPage({ params, searchParams }: Props) {
   let status = order.status
   if (status === "pending") {
     const intent = await stripe().paymentIntents.retrieve(intentId).catch(() => null)
-    if (intent?.status === "succeeded") {
+    if (intent?.status === "succeeded" && intent.currency === "sek" && intent.metadata.order_id === order.id) {
       const { error } = await db.rpc("complete_order", { p_payment_intent: intentId, p_amount: intent.amount_received })
       if (!error) status = "paid"
     } else if (intent?.status === "requires_payment_method" || intent?.status === "canceled") {
       return <Problem title={t("failedTitle")} body={t("failedBody")} retry />
     }
   }
-  const paid = status !== "pending"
+  if (status === "cancelled" || status === "refunded") return <Problem title={t("failedTitle")} />
+  const paid = status === "paid" || status === "fulfilled"
 
   return (
     <div className="container-lux max-w-3xl py-[clamp(44px,8vw,104px)]">

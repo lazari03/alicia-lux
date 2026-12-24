@@ -48,6 +48,7 @@ export function CheckoutClient({ settings, publishableKey }: { settings: StoreSe
   const [prepared, setPrepared] = useState<Prepared | null>(null)
   const [loading, setLoading] = useState(false)
   const [step, setStep] = useState<"details" | "payment">("details")
+  const preparing = useRef(false)
   const paymentRef = useRef<HTMLDivElement>(null)
 
   // Restore details typed earlier in this session.
@@ -62,6 +63,8 @@ export function CheckoutClient({ settings, publishableKey }: { settings: StoreSe
   const total = prepared && prepared.signature === signature ? prepared.totals.total : subtotal + shipping
 
   const prepare = useCallback(async () => {
+    if (preparing.current) return false
+    preparing.current = true
     setLoading(true)
     setFormError(null)
     try {
@@ -94,14 +97,18 @@ export function CheckoutClient({ settings, publishableKey }: { settings: StoreSe
       setFormError(t("errors.connection"))
       return false
     } finally {
+      preparing.current = false
       setLoading(false)
     }
   }, [customer, lines, signature, setQuantity, remove, errorText, t])
 
-  // Bag changed while the payment form is open → refresh the amount.
+  // Explicit reconfirmation avoids overlapping payment requests during rapid bag edits.
   useEffect(() => {
-    if (step === "payment" && prepared && prepared.signature !== signature && lines.length) prepare()
-  }, [signature, step, prepared, prepare, lines.length])
+    if (step === "payment" && prepared && prepared.signature !== signature) {
+      setPrepared(null)
+      setStep("details")
+    }
+  }, [signature, step, prepared])
 
   const onContinue = async (e: React.FormEvent) => {
     e.preventDefault()

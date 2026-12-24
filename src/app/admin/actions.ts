@@ -1,6 +1,7 @@
 "use server"
 
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
+import { cancelPending } from "@/lib/checkout-holds"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { z } from "zod"
@@ -15,6 +16,7 @@ import { slugify } from "@/lib/utils"
 export type ActionState = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> } | null
 
 const refreshStorefront = () => {
+  revalidateTag("public-products")
   revalidatePath("/", "layout")
 }
 
@@ -168,15 +170,21 @@ const transitions: Record<OrderStatus, OrderStatus[]> = {
 export async function updateOrderStatus(id: string, status: OrderStatus, tracking?: string) {
   await requireAdmin()
   const db = serviceClient()
-  const { data: order } = await db.from("orders").select("status").eq("id", id).single()
+  const { data: order } = await db.from("orders").select("status, stripe_payment_intent_id").eq("id", id).single()
   if (!order || !transitions[order.status as OrderStatus].includes(status)) return { error: "transition" }
 
+  if (order.status === "pending" && order.stripe_payment_intent_id) {
+    const cancelled = await cancelPending(id, order.stripe_payment_intent_id).catch(() => false)
+    if (!cancelled) return { error: "transition" }
+    revalidatePath("/admin/orders", "layout")
+    return { ok: true }
+  }
   const patch: Record<string, unknown> = { status }
   if (status === "fulfilled") {
     patch.fulfilled_at = new Date().toISOString()
     patch.tracking_number = tracking?.trim() || null
   }
-  const { error } = await db.from("orders").update(patch).eq("id", id)
+  const { error } = await db.from("orders").update(patch).eq("id", id).eq("status", order.status).select("id").single()
   if (error) return { error: error.message }
   revalidatePath(`/admin/orders/${id}`)
   revalidatePath("/admin/orders")

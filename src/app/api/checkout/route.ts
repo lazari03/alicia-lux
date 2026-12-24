@@ -1,3 +1,4 @@
+import { cancelPending, expireCheckouts } from "@/lib/checkout-holds"
 import { NextResponse } from "next/server"
 import type Stripe from "stripe"
 import { checkoutSchema, type CheckoutResponse } from "@/lib/checkout"
@@ -11,13 +12,6 @@ export const runtime = "nodejs"
 const fail = (status: number, body: Omit<Extract<CheckoutResponse, { ok: false }>, "ok">) =>
   NextResponse.json<CheckoutResponse>({ ok: false, ...body }, { status })
 
-// Intents in these states can still have their amount changed.
-const UPDATABLE: Stripe.PaymentIntent.Status[] = ["requires_payment_method", "requires_confirmation", "requires_action"]
-
-/**
- * Creates (or updates) a pending order and its Stripe PaymentIntent.
- * Every price is re-read from Supabase — the client cart is never trusted.
- */
 export async function POST(request: Request) {
   const parsed = checkoutSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
@@ -37,17 +31,18 @@ export async function POST(request: Request) {
   const wanted = new Map<string, number>()
   for (const i of items) wanted.set(i.productId, (wanted.get(i.productId) ?? 0) + i.quantity)
 
-  const [{ data: products, error }, { data: settingsRow }] = await Promise.all([
+  const [{ data: products, error }, { data: settingsRow, error: settingsError }] = await Promise.all([
     db.from("products").select("*").in("id", [...wanted.keys()]).eq("active", true),
     db.from("store_settings").select("shipping_fee_ore, free_shipping_over_ore").maybeSingle(),
   ])
-  if (error) return fail(500, { error: "loadBag" })
+  if (error || settingsError || !settingsRow) return fail(500, { error: "loadBag" })
 
   const byId = new Map((products as Product[]).map((p) => [p.id, p]))
   const stock = [...wanted].flatMap(([id, qty]) => {
     const available = byId.get(id)?.stock ?? 0
     return qty > available ? [{ productId: id, available }] : []
   })
+  if ([...wanted.values()].some(q => q > 99)) return fail(400, { error: "invalid" })
   if (stock.length) {
     return fail(409, { error: "stock", stock })
   }
@@ -56,14 +51,12 @@ export async function POST(request: Request) {
     const p = byId.get(id)!
     return {
       product_id: p.id,
-      name: p.subtitle ? `${p.name} — ${p.subtitle}` : p.name,
-      image: p.images[0] ?? null,
       unit_price_ore: p.price_ore,
       quantity,
     }
   })
   const subtotal = lines.reduce((n, l) => n + l.unit_price_ore * l.quantity, 0)
-  const settings = (settingsRow as StoreSettings) ?? { shipping_fee_ore: 0, free_shipping_over_ore: null }
+  const settings = settingsRow as StoreSettings
   const shipping = shippingFor(subtotal, settings)
   const total = subtotal + shipping
   const totals = { subtotal, shipping, total, vat: vatPortion(total) }
@@ -89,56 +82,55 @@ export async function POST(request: Request) {
     address: { line1: customer.address1, line2: customer.address2 || undefined, postal_code: customer.postalCode, city: customer.city, country: "SE" },
   }
 
-  let createdOrderId: string | null = null
+  let created: string | undefined
+  let intentId: string | undefined
   try {
-    // 1) Re-use the shopper's pending order if its intent is still editable.
+    const payments = stripe().paymentIntents
+    // Never edit an already issued intent or its lines in place. A racing
+    // confirmation must either win or be cancelled before issuing a replacement.
     if (orderId) {
-      const { data: existing } = await db.from("orders").select("id, order_number, status, stripe_payment_intent_id").eq("id", orderId).maybeSingle()
-      if (existing?.status === "pending" && existing.stripe_payment_intent_id) {
-        const intent = await stripe().paymentIntents.retrieve(existing.stripe_payment_intent_id)
-        if (UPDATABLE.includes(intent.status)) {
-          const updated = await stripe().paymentIntents.update(intent.id, {
-            amount: total,
-            receipt_email: customer.email,
-            shipping: shippingDetails,
-          })
-          await db.from("orders").update(orderFields).eq("id", existing.id)
-          await db.from("order_items").delete().eq("order_id", existing.id)
-          await db.from("order_items").insert(lines.map((l) => ({ ...l, order_id: existing.id })))
-          return NextResponse.json<CheckoutResponse>({ ok: true, orderId: existing.id, clientSecret: updated.client_secret!, totals })
+      const { data: previous, error } = await db.from("orders").select("status, stripe_payment_intent_id")
+        .eq("id", orderId).maybeSingle()
+      if (error) throw error
+      if (previous && previous.status !== "cancelled") {
+        if (previous.status !== "pending" || !previous.stripe_payment_intent_id ||
+            !await cancelPending(orderId, previous.stripe_payment_intent_id)) {
+          return fail(409, { error: "paymentInit" })
         }
       }
     }
+    await expireCheckouts()
+    const { data: order, error } = await db.from("orders").insert(orderFields).select("id, order_number").single()
+    if (error || !order) throw error ?? new Error("Order insert failed")
+    created = order.id
+    const intent = await payments.create({
+      amount: total,
+      currency: "sek",
+      automatic_payment_methods: { enabled: true },
+      receipt_email: customer.email,
+      description: `Alicia Lux order #${order.order_number}`,
+      shipping: shippingDetails,
+      metadata: { order_id: order.id, order_number: String(order.order_number) },
+    }, { idempotencyKey: `order-${order.id}` })
+    intentId = intent.id
+    if (!intent.client_secret || intent.amount !== total || intent.currency !== "sek") throw new Error("Invalid intent")
 
-    // 2) Otherwise create a fresh pending order + intent.
-    const { data: order, error: insertError } = await db.from("orders").insert(orderFields).select("id, order_number").single()
-    if (insertError || !order) throw insertError ?? new Error("Order insert failed")
-    createdOrderId = order.id
-    await db.from("order_items").insert(lines.map((l) => ({ ...l, order_id: order.id })))
-
-    const intent = await stripe().paymentIntents.create(
-      {
-        amount: total,
-        currency: "sek",
-        automatic_payment_methods: { enabled: true },
-        receipt_email: customer.email,
-        description: `Alicia Lux order #${order.order_number}`,
-        shipping: shippingDetails,
-        metadata: { order_id: order.id, order_number: String(order.order_number) },
-      },
-      { idempotencyKey: `order-${order.id}` }
-    )
-    await db.from("orders").update({ stripe_payment_intent_id: intent.id }).eq("id", order.id)
-
-    return NextResponse.json<CheckoutResponse>({ ok: true, orderId: order.id, clientSecret: intent.client_secret!, totals })
-  } catch (e) {
-    // Log the real cause (e.g. invalid Stripe key) — visible with `make logs`.
-    console.error("checkout failed:", e instanceof Error ? e.message : e)
-    // Don't leave an orphan order behind if Stripe failed before the intent existed.
-    if (createdOrderId) await db.from("orders").delete().eq("id", createdOrderId).is("stripe_payment_intent_id", null)
-    const stripeAuth = (e as { type?: string })?.type === "StripeAuthenticationError"
-    return fail(500, {
-      error: stripeAuth ? "paymentsNotSetUp" : "paymentInit",
+    const { data: conflict, error: reservationError } = await db.rpc("reserve_checkout", {
+      p_order: order.id, p_intent: intent.id, p_lines: lines,
     })
+    if (reservationError) throw reservationError
+    if (conflict) {
+      await payments.cancel(intent.id)
+      await db.from("orders").delete().eq("id", order.id).is("stripe_payment_intent_id", null)
+      return fail(409, { error: "stock", stock: [conflict] })
+    }
+    return NextResponse.json<CheckoutResponse>({ ok: true, orderId: order.id, clientSecret: intent.client_secret, totals },
+      { headers: { "Cache-Control": "private, no-store" } })
+  } catch (e) {
+    console.error("Checkout preparation failed", created, e instanceof Error ? e.message : "database error")
+    // A timeout might have happened after the reservation committed.
+    if (intentId && created) await cancelPending(created, intentId).catch(() => false)
+    if (created) await db.from("orders").delete().eq("id", created).is("stripe_payment_intent_id", null)
+    return fail(500, { error: (e as { type?: string })?.type === "StripeAuthenticationError" ? "paymentsNotSetUp" : "paymentInit" })
   }
 }
