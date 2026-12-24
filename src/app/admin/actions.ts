@@ -1,6 +1,6 @@
 "use server"
 
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { z } from "zod"
@@ -15,6 +15,7 @@ import { slugify } from "@/lib/utils"
 export type ActionState = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> } | null
 
 const refreshStorefront = () => {
+  revalidateTag("public-products")
   revalidatePath("/", "layout")
 }
 
