@@ -27,11 +27,12 @@ export async function POST(request: Request) {
   switch (event.type) {
     case "payment_intent.succeeded": {
       const intent = event.data.object
+      if (!intent.metadata.order_id) break
+      if (intent.currency !== "sek") return NextResponse.json({ error: "Currency mismatch" }, { status: 400 })
       const { error } = await db.rpc("complete_order", { p_payment_intent: intent.id, p_amount: intent.amount_received })
       if (error) {
         console.error("complete_order", intent.id, error.message)
-        // Unknown intents (e.g. created in the Stripe dashboard) are acknowledged, not retried forever.
-        if (!error.message.includes("No order")) return NextResponse.json({ error: "Retry" }, { status: 500 })
+        return NextResponse.json({ error: "Retry" }, { status: 500 })
       } else {
         revalidateTag("public-products")
       }
@@ -41,7 +42,8 @@ export async function POST(request: Request) {
       const charge = event.data.object
       const intentId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id
       if (intentId && charge.amount_refunded >= charge.amount) {
-        await db.from("orders").update({ status: "refunded" }).eq("stripe_payment_intent_id", intentId).in("status", ["paid", "fulfilled", "cancelled"])
+        const { error, data } = await db.from("orders").update({ status: "refunded" }).eq("stripe_payment_intent_id", intentId).in("status", ["paid", "fulfilled", "cancelled", "refunded"]).select("id")
+        if (error || (charge.metadata.order_id && !data?.length)) return NextResponse.json({ error: "Retry" }, { status: 500 })
       }
       break
     }
