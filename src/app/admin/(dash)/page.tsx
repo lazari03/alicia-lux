@@ -15,11 +15,11 @@ export default async function Overview() {
   const t = await getTranslations("admin.overview")
   const db = serviceClient()
   const since = new Date(Date.now() - 30 * 86400_000).toISOString()
-  const [{ data: series }, { data: paid }, { data: recent }, { data: toShip }, { data: lowStock }] = await Promise.all([
+  const [{ data: series }, { data: paid }, { data: recent }, { count: toShip }, { data: lowStock }] = await Promise.all([
     db.rpc("sales_by_day", { p_days: 30 }),
     db.from("orders").select("total_ore").in("status", ["paid", "fulfilled"]).gte("paid_at", since),
-    db.from("orders").select("*").neq("status", "pending").order("created_at", { ascending: false }).limit(6),
-    db.from("orders").select("id", { count: "exact" }).eq("status", "paid"),
+    db.from("orders").select("id,order_number,first_name,last_name,created_at,status,total_ore").neq("status", "pending").order("created_at", { ascending: false }).limit(6),
+    db.from("orders").select("id", { count: "exact", head: true }).eq("status", "paid"),
     db.from("products").select("id, name, subtitle, stock").lte("stock", 3).order("stock"),
   ])
 
@@ -29,7 +29,7 @@ export default async function Overview() {
     { label: t("revenue"), value: formatPrice(revenue) },
     { label: t("orders"), value: String(orders) },
     { label: t("aov"), value: orders ? formatPrice(Math.round(revenue / orders)) : "—" },
-    { label: t("toShip"), value: String(toShip?.length ?? 0), href: "/admin/orders?status=paid" },
+    { label: t("toShip"), value: String(toShip ?? 0), href: "/admin/orders?status=paid" },
   ]
 
   return (

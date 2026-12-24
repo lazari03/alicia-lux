@@ -17,6 +17,7 @@ export type ActionState = { ok?: boolean; error?: string; fieldErrors?: Record<s
 
 const refreshStorefront = () => {
   revalidateTag("public-products")
+  revalidateTag("shipping-estimate")
   revalidatePath("/", "layout")
 }
 

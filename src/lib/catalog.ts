@@ -24,47 +24,54 @@ export function localize(p: Product, locale: Locale | string): Product {
 
 export type SortKey = "featured" | "price-asc" | "price-desc" | "newest"
 
-// Cache only anonymous, active rows. Both storefront languages share each sort.
-const readProducts = unstable_cache(
-  async (sort: SortKey): Promise<Product[]> => {
-    const order: Record<SortKey, [string, boolean]> = {
-      featured: ["sort_order", true],
-      "price-asc": ["price_ore", true],
-      "price-desc": ["price_ore", false],
-      newest: ["created_at", false],
-    }
-    const [column, ascending] = order[sort] ?? order.featured
-    const { data, error } = await publicClient()
-      .from("products")
-      .select("*")
-      .eq("active", true)
-      .order(column, { ascending })
-      .order("sort_order", { ascending: true })
-    // Reject failures so a transient outage cannot cache an empty storefront.
-    if (error) throw error
-    return data as Product[]
-  },
-  ["public-products-v1"],
-  { revalidate: 300, tags: ["public-products"] },
-)
+// Coalesce simultaneous cold starts in this server process. Never retain a
+// resolved promise here: expiry and invalidation belong to the Next data cache.
+function singleFlight<T>(load: () => Promise<T>) {
+  let pending: Promise<T> | undefined
+  return () => (pending ??= load().finally(() => { pending = undefined }))
+}
 
-export const listProducts = cache(async (sort: SortKey = "featured", locale: string = "sv"): Promise<Product[]> => {
-  try {
-    const products = await readProducts(sort)
-    return products.map((p) => localize(p, locale))
-  } catch (error) {
-    console.error("listProducts", error)
-    return []
+const loadProducts = singleFlight(async (): Promise<Product[]> => {
+  const db = publicClient()
+  const rows: Product[] = []
+  // Page in stable order so a larger store never silently loses product pages.
+  const pageSize = 500
+  for (;;) {
+    const { data, error } = await db.from("products")
+      .select("id,slug,name,subtitle,description,features,name_en,subtitle_en,description_en,features_en,specs,specs_en,price_ore,compare_at_ore,images,swatch,stock,active,featured,sort_order,created_at,updated_at")
+      .eq("active", true)
+      .order("sort_order").order("id")
+      .range(rows.length, rows.length + pageSize - 1)
+    if (error) throw error
+    rows.push(...data)
+    if (data.length < pageSize) return rows
   }
 })
 
-export const getProduct = cache(async (slug: string, locale: string = "sv"): Promise<Product | null> => {
-  const { data, error } = await publicClient().from("products").select("*").eq("slug", slug).eq("active", true).maybeSingle()
-  if (error) console.error("getProduct", error.message)
-  return data ? localize(data as Product, locale) : null
+// No visitor-controlled cache keys. Unknown slugs and different locales
+// never cause extra database reads. Admin edits and payments expire this tag.
+const readProducts = cache(unstable_cache(loadProducts, ["public-products-v2"], {
+  revalidate: 900, tags: ["public-products"],
+}))
+
+export const listProducts = cache(async (sort: SortKey = "featured", locale: string = "sv"): Promise<Product[]> => {
+  const products = (await readProducts()).map(p => localize(p, locale))
+  // Stable sorting preserves featured order on ties. Never sort cached rows in place.
+  if (sort === "price-asc") products.sort((a, b) => a.price_ore - b.price_ore)
+  if (sort === "price-desc") products.sort((a, b) => b.price_ore - a.price_ore)
+  if (sort === "newest") products.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  return products
 })
 
-export const getSettings = cache(async (): Promise<StoreSettings> => {
-  const { data } = await publicClient().from("store_settings").select("shipping_fee_ore, free_shipping_over_ore").maybeSingle()
-  return (data as StoreSettings) ?? { shipping_fee_ore: 0, free_shipping_over_ore: null }
+export const getProduct = cache(async (slug: string, locale: string = "sv"): Promise<Product | null> => {
+  const product = (await readProducts()).find(p => p.slug === slug)
+  return product ? localize(product, locale) : null
 })
+
+// Display estimate only. The payment route independently validates shipping.
+export const getSettings = cache(unstable_cache(singleFlight(async (): Promise<StoreSettings> => {
+  const { data, error } = await publicClient().from("store_settings")
+    .select("shipping_fee_ore, free_shipping_over_ore").single()
+  if (error) throw error
+  return data
+}), ["shipping-estimate-v1"], { revalidate: 900, tags: ["shipping-estimate"] }))
