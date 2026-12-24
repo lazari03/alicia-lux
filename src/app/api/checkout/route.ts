@@ -32,12 +32,12 @@ export async function POST(request: Request) {
   for (const i of items) wanted.set(i.productId, (wanted.get(i.productId) ?? 0) + i.quantity)
 
   const [{ data: products, error }, { data: settingsRow, error: settingsError }] = await Promise.all([
-    db.from("products").select("*").in("id", [...wanted.keys()]).eq("active", true),
+    db.from("products").select("id,price_ore,stock").in("id", [...wanted.keys()]).eq("active", true),
     db.from("store_settings").select("shipping_fee_ore, free_shipping_over_ore").maybeSingle(),
   ])
   if (error || settingsError || !settingsRow) return fail(500, { error: "loadBag" })
 
-  const byId = new Map((products as Product[]).map((p) => [p.id, p]))
+  const byId = new Map((products as Pick<Product, "id" | "price_ore" | "stock">[]).map((p) => [p.id, p]))
   const stock = [...wanted].flatMap(([id, qty]) => {
     const available = byId.get(id)?.stock ?? 0
     return qty > available ? [{ productId: id, available }] : []
