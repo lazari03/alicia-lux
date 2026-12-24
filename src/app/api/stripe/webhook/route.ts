@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache"
 import { NextResponse } from "next/server"
 import type Stripe from "stripe"
 import { stripe } from "@/lib/stripe"
@@ -31,6 +32,8 @@ export async function POST(request: Request) {
         console.error("complete_order", intent.id, error.message)
         // Unknown intents (e.g. created in the Stripe dashboard) are acknowledged, not retried forever.
         if (!error.message.includes("No order")) return NextResponse.json({ error: "Retry" }, { status: 500 })
+      } else {
+        revalidateTag("public-products")
       }
       break
     }
